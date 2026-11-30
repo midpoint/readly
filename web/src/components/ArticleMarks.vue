@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { ArticleListItem } from "@readly/shared";
+import { formatDuration } from "@/modules/time";
 import { useAnalysisStore } from "@/stores/analysis";
 
 const props = defineProps<{ item: ArticleListItem }>();
@@ -20,6 +21,14 @@ function dotTitle(ruleId: string): string {
 <template>
   <!-- 状态标记聚簇:命中色点(≤3)+ 溢出数 + ★ + 🕘;卡片/列表双布局共用(gap-2 与外层一致,卡片逐像素等价) -->
   <span class="flex shrink-0 items-center gap-2 text-xs">
+    <span
+      v-if="item.audioUrl"
+      data-podcast-mark
+      class="shrink-0 text-neutral-500 dark:text-neutral-400"
+      :title="item.audioDurationSec ? `播客 · ${formatDuration(item.audioDurationSec)}` : '播客'"
+    >
+      🎧<span v-if="item.audioDurationSec" class="ml-0.5 text-[10px]">{{ formatDuration(item.audioDurationSec) }}</span>
+    </span>
     <span
       v-for="h in hitDots"
       :key="h.ruleId"

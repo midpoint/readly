@@ -13,6 +13,7 @@ const shortcuts: { keys: string; action: string }[] = [
   { keys: "s", action: "收藏 / 取消收藏当前文章" },
   { keys: "m", action: "切换已读 / 未读" },
   { keys: "v", action: "加入 / 移出稍后读" },
+  { keys: "空格", action: "播放 / 暂停播客(有播放器时)" },
   { keys: "Esc", action: "关闭文章 / 关闭本浮层" },
   { keys: "?", action: "打开 / 关闭本浮层" },
 ];

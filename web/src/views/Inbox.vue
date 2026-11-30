@@ -24,6 +24,7 @@ import { useShortcutHelp } from "@/composables/useShortcutHelp";
 import { useAnalysisStore } from "@/stores/analysis";
 import { useArticlesStore } from "@/stores/articles";
 import { useFeedsStore } from "@/stores/feeds";
+import { usePlayerStore } from "@/stores/player";
 import { useReaderStore } from "@/stores/reader";
 import { useSettingsStore } from "@/stores/settings";
 
@@ -32,6 +33,7 @@ const router = useRouter();
 const feedsStore = useFeedsStore();
 const articles = useArticlesStore();
 const reader = useReaderStore();
+const player = usePlayerStore();
 const settings = useSettingsStore();
 const { showShortcutHelp, toggleShortcutHelp, closeShortcutHelp } = useShortcutHelp();
 
@@ -162,6 +164,12 @@ function onKey(e: KeyboardEvent) {
   }
   // 浮层打开时屏蔽其余快捷键(防静默后台改动);? 与 Esc 已在上面处理
   if (showShortcutHelp.value) return;
+  // 播放器有单集时,空格切换播放/暂停(不劫持输入框,上面已排除)
+  if (e.key === " " && player.current) {
+    e.preventDefault();
+    player.toggle();
+    return;
+  }
   if (e.key === "j") {
     void jumpUnread(1).catch(() => undefined);
   } else if (e.key === "k") {

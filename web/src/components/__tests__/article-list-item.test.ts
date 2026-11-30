@@ -28,6 +28,12 @@ const ITEM: ArticleItem = {
   isStarred: true,
   isLater: true,
   hasFullText: false,
+  audioUrl: null,
+  audioType: null,
+  audioDurationSec: null,
+  episodeNumber: null,
+  seasonNumber: null,
+  audioProxy: false,
 };
 
 let app: App | null = null;
@@ -54,13 +60,13 @@ function seedAnalysis(): void {
   analysis.hits = { 7: [{ ruleId: "r1", count: 2 }] };
 }
 
-async function mountItem(pinia: Pinia): Promise<{ root: HTMLElement; selects: number[] }> {
+async function mountItem(pinia: Pinia, item: ArticleItem = ITEM): Promise<{ root: HTMLElement; selects: number[] }> {
   cleanup();
   const selects: number[] = [];
   host = document.createElement("div");
   document.body.appendChild(host);
   app = createApp({
-    render: () => h(ArticleListItem, { item: ITEM, active: false, onSelect: (id: number) => selects.push(id) }),
+    render: () => h(ArticleListItem, { item, active: false, onSelect: (id: number) => selects.push(id) }),
   });
   app.use(pinia);
   app.mount(host);
@@ -161,6 +167,18 @@ describe("ArticleListItem 双布局", () => {
     list.root.click();
     await nextTick();
     expect(list.selects).toEqual([7]);
+  });
+
+  it("播客单集渲染 🎧 + 时长标记;普通文章不渲染", async () => {
+    const pinia = makePinia();
+    const withAudio = await mountItem(pinia, { ...ITEM, audioUrl: "https://cdn.example.com/e.mp3", audioDurationSec: 3723 });
+    const mark = withAudio.root.querySelector("[data-podcast-mark]");
+    expect(mark).not.toBeNull();
+    expect(mark!.textContent).toContain("🎧");
+    expect(mark!.textContent).toContain("1:02:03");
+
+    const plain = await mountItem(pinia);
+    expect(plain.root.querySelector("[data-podcast-mark]")).toBeNull();
   });
 
   it("列表布局:命中超过 3 条时渲染 3 个色点 + 「+n」", async () => {

@@ -20,6 +20,9 @@ const FEED: Feed = {
   title: "示例源",
   description: null,
   iconUrl: null,
+  author: null,
+  isPodcast: false,
+  audioProxy: false,
   categoryId: null,
   sortOrder: 0,
   lastFetchedAt: null,
@@ -44,6 +47,12 @@ const ARTICLE: ArticleListItem = {
   isStarred: false,
   isLater: false,
   hasFullText: false,
+  audioUrl: null,
+  audioType: null,
+  audioDurationSec: null,
+  episodeNumber: null,
+  seasonNumber: null,
+  audioProxy: false,
 };
 
 // jsdom 无 IntersectionObserver(ArticleList 挂载时使用)

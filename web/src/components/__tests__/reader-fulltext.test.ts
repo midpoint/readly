@@ -75,6 +75,24 @@ describe("ReaderPane 全文 UI", () => {
     expect(host!.textContent).not.toContain("抓取后的完整正文");
   });
 
+  it("音频单集在正文前渲染 EpisodeCard,普通文章不渲染", async () => {
+    await mountWith({
+      audioUrl: "https://cdn.example.com/e.mp3",
+      audioType: "audio/mpeg",
+      audioDurationSec: 125,
+      episodeNumber: 2,
+      seasonNumber: 1,
+      audioProxy: false,
+    });
+    const card = host!.querySelector("[data-episode-card]");
+    expect(card).not.toBeNull();
+    expect(card!.textContent).toContain("第 1 季 · 第 2 集");
+    expect(card!.textContent).toContain("2:05");
+
+    await mountWith({});
+    expect(host!.querySelector("[data-episode-card]")).toBeNull();
+  });
+
   it("无全文:点「抓取全文」调 store,失败显示中文错误", async () => {
     await mountWith({});
     const btn = host!.querySelector<HTMLButtonElement>("[data-fetch-fulltext]")!;

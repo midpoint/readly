@@ -32,6 +32,12 @@ const ARTICLE: ArticleListItem = {
   isStarred: false,
   isLater: false,
   hasFullText: false,
+  audioUrl: null,
+  audioType: null,
+  audioDurationSec: null,
+  episodeNumber: null,
+  seasonNumber: null,
+  audioProxy: false,
 };
 
 // jsdom 无 IntersectionObserver(ArticleList/ReaderPane 挂载时使用)

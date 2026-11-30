@@ -10,6 +10,7 @@ import { useAnalysisStore } from "@/stores/analysis";
 import { useArticlesStore } from "@/stores/articles";
 import { useReaderStore } from "@/stores/reader";
 import { useSettingsStore } from "@/stores/settings";
+import EpisodeCard from "./EpisodeCard.vue";
 import ThemePanel from "./ThemePanel.vue";
 
 const emit = defineEmits<{ close: [] }>();
@@ -202,6 +203,7 @@ watch(() => reader.article?.id, () => void nextTick(setupScrollObserver));
       </header>
       <div class="relative flex min-h-0 flex-1">
         <div class="min-h-0 flex-1 overflow-y-auto">
+          <EpisodeCard v-if="reader.article.audioUrl" :article="reader.article" />
           <div
             v-if="reader.article.contentFull"
             data-fulltext-source

@@ -9,9 +9,10 @@ const emit = defineEmits<{ close: [] }>();
 const router = useRouter();
 const { openShortcutHelp } = useShortcutHelp();
 
-type MoreKey = "events" | "keywords" | "settings" | "shortcuts";
+type MoreKey = "podcasts" | "events" | "keywords" | "settings" | "shortcuts";
 
 const items: { key: MoreKey; label: string; icon: string }[] = [
+  { key: "podcasts", label: "播客", icon: "🎧" },
   { key: "events", label: "事件", icon: "⚡" },
   { key: "keywords", label: "关键词", icon: "✦" },
   { key: "settings", label: "设置", icon: "⚙" },

@@ -10,6 +10,7 @@ export const router = createRouter({
     { path: "/login", name: "login", component: Login },
     { path: "/", name: "inbox", component: Inbox },
     { path: "/add", name: "add", component: AddFeed },
+    { path: "/podcasts", name: "podcasts", component: () => import("@/views/Podcasts.vue") },
     { path: "/events", name: "events", component: () => import("@/views/Events.vue") },
     { path: "/keywords", name: "keywords", component: () => import("@/views/Keywords.vue") },
     { path: "/keywords/:id", name: "keyword-detail", component: () => import("@/views/KeywordDetail.vue") },

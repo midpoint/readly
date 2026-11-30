@@ -118,6 +118,16 @@ function closeMenu(): void {
   renamingId.value = null;
 }
 
+// 音频代理开关:失败静默(菜单已关闭,源保持原状),用户可再次操作
+async function toggleAudioProxy(feed: Feed): Promise<void> {
+  closeMenu();
+  try {
+    await feedsStore.setAudioProxy(feed.id, !feed.audioProxy);
+  } catch {
+    // 静默:网络/鉴权失败时保持原状态
+  }
+}
+
 function toggleMenu(feedId: number): void {
   if (menuFeedId.value === feedId) {
     closeMenu();
@@ -227,6 +237,9 @@ async function confirmDelete(feed: Feed): Promise<void> {
         <span>稍后读</span>
         <span v-if="stats?.laterTotal" class="text-xs text-neutral-500">{{ stats.laterTotal }}</span>
       </button>
+      <button :class="navItem" @click="router.push('/podcasts')">
+        <span>播客</span>
+      </button>
       <button :class="navItem" @click="router.push('/events')">
         <span>事件</span>
       </button>
@@ -284,6 +297,9 @@ async function confirmDelete(feed: Feed): Promise<void> {
             <template v-if="menuMode === 'root'">
               <button :class="menuItem" @click="startRename(feed)">重命名</button>
               <button :class="menuItem" @click="startEditUrl(feed)">编辑网址</button>
+              <button v-if="feed.isPodcast" :class="menuItem" @click="void toggleAudioProxy(feed)">
+                音频代理:{{ feed.audioProxy ? "开" : "关" }}
+              </button>
               <button :class="menuItem" @click="menuMode = 'move'">移动到</button>
               <button :class="[menuItem, 'text-red-600 dark:text-red-400']" @click="confirmDelete(feed)">删除</button>
             </template>
@@ -336,6 +352,9 @@ async function confirmDelete(feed: Feed): Promise<void> {
           <template v-if="menuMode === 'root'">
             <button :class="menuItem" @click="startRename(feed)">重命名</button>
             <button :class="menuItem" @click="startEditUrl(feed)">编辑网址</button>
+            <button v-if="feed.isPodcast" :class="menuItem" @click="void toggleAudioProxy(feed)">
+              音频代理:{{ feed.audioProxy ? "开" : "关" }}
+            </button>
             <button :class="menuItem" @click="menuMode = 'move'">移动到</button>
             <button :class="[menuItem, 'text-red-600 dark:text-red-400']" @click="confirmDelete(feed)">删除</button>
           </template>

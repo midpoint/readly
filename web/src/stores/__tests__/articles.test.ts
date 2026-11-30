@@ -25,6 +25,12 @@ function item(id: number): ArticleListItem {
     isStarred: false,
     isLater: false,
     hasFullText: false,
+    audioUrl: null,
+    audioType: null,
+    audioDurationSec: null,
+    episodeNumber: null,
+    seasonNumber: null,
+    audioProxy: false,
   };
 }
 

@@ -86,6 +86,14 @@ export const useFeedsStore = defineStore("feeds", () => {
     await load();
   }
 
+  // 音频代理开关:仅影响该源中带音频的单集;服务端返回更新后的源,就地替换避免全量重载
+  async function setAudioProxy(feedId: number, enabled: boolean): Promise<void> {
+    const updated = await api<Feed>(`/api/feeds/${feedId}`, { method: "PATCH", body: { audioProxy: enabled } });
+    const idx = feeds.value.findIndex((f) => f.id === feedId);
+    if (idx >= 0) feeds.value[idx] = updated;
+    else await load();
+  }
+
   // 服务端分批刷新,循环调用直至 done;100 次上限兜底防死循环
   async function refreshAll(): Promise<{ processed: number }> {
     let processed = 0;
@@ -106,5 +114,22 @@ export const useFeedsStore = defineStore("feeds", () => {
     feeds.value = feeds.value.map((f) => ({ ...f, unreadCount: s.perFeed[f.id] ?? 0 }));
   }
 
-  return { categories, feeds, stats, loading, load, addFeeds, discover, createCategory, moveFeed, removeFeed, markAllRead, renameFeed, editFeedUrl, refreshAll, refreshStats };
+  return {
+    categories,
+    feeds,
+    stats,
+    loading,
+    load,
+    addFeeds,
+    discover,
+    createCategory,
+    moveFeed,
+    removeFeed,
+    markAllRead,
+    renameFeed,
+    editFeedUrl,
+    setAudioProxy,
+    refreshAll,
+    refreshStats,
+  };
 });

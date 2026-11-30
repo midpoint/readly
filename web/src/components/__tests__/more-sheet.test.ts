@@ -132,6 +132,7 @@ describe("MobileNav「更多」底部弹层", () => {
     const sheet = await openSheet(container);
     const items = [...sheet.querySelectorAll<HTMLElement>("[data-more-item]")];
     expect(items.map((el) => el.getAttribute("data-more-item"))).toEqual([
+      "podcasts",
       "events",
       "keywords",
       "settings",
@@ -139,7 +140,7 @@ describe("MobileNav「更多」底部弹层", () => {
     ]);
     for (const item of items) expect(item.tagName).toBe("BUTTON"); // 入口须为可聚焦按钮
     const text = sheet.textContent ?? "";
-    for (const label of ["事件", "关键词", "设置", "快捷键"]) expect(text).toContain(label);
+    for (const label of ["播客", "事件", "关键词", "设置", "快捷键"]) expect(text).toContain(label);
   });
 
   it("点「事件」跳 /events,点「关键词」跳 /keywords,点「设置」跳 /settings;均关闭弹层", async () => {
@@ -214,6 +215,6 @@ describe("MobileNav「更多」底部弹层", () => {
     expect(sheetOf(container)).toBeNull();
 
     const sheet = await openSheet(container);
-    expect(sheet.querySelectorAll("[data-more-item]")).toHaveLength(4);
+    expect(sheet.querySelectorAll("[data-more-item]")).toHaveLength(5);
   });
 });

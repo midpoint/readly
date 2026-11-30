@@ -21,6 +21,9 @@ const FEED: Feed = {
   title: "示例源",
   description: null,
   iconUrl: null,
+  author: null,
+  isPodcast: false,
+  audioProxy: false,
   categoryId: null,
   sortOrder: 0,
   lastFetchedAt: null,
@@ -189,6 +192,50 @@ describe("Sidebar 源入口", () => {
     expect(container.querySelector("input")).toBeNull();
     expect(findButton(container, "重命名")).toBeUndefined(); // 菜单不复活
     expect(api).not.toHaveBeenCalledWith("/api/feeds/3", expect.objectContaining({ method: "PATCH" }));
+  });
+
+  it("播客源菜单提供音频代理开关,点击 PATCH audioProxy 并就地反映开/关", async () => {
+    vi.mocked(api).mockImplementation((path, opts) => {
+      if (path === "/api/categories") return Promise.resolve([]);
+      if (path === "/api/feeds/3" && opts?.method === "PATCH") return Promise.resolve({ ...FEED, isPodcast: true, audioProxy: true });
+      if (path === "/api/feeds") return Promise.resolve([{ ...FEED, isPodcast: true }]);
+      if (path === "/api/stats")
+        return Promise.resolve({ unreadTotal: 2, starredTotal: 0, laterTotal: 0, perFeed: {}, perCategory: {} });
+      if (path === "/api/articles") return Promise.resolve({ items: [], nextCursor: null });
+      return Promise.resolve(null);
+    });
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    await useFeedsStore().load();
+    const container = await mountSidebar(pinia, flush);
+
+    container.querySelector<HTMLButtonElement>('button[aria-label="源管理菜单"]')!.click();
+    await nextTick();
+    await nextTick();
+    const item = findButton(container, "音频代理:关");
+    expect(item).toBeTruthy();
+    item!.click();
+    await flush();
+
+    expect(api).toHaveBeenCalledWith("/api/feeds/3", { method: "PATCH", body: { audioProxy: true } });
+    expect(useFeedsStore().feeds[0]!.audioProxy).toBe(true);
+
+    container.querySelector<HTMLButtonElement>('button[aria-label="源管理菜单"]')!.click();
+    await nextTick();
+    await nextTick();
+    expect(findButton(container, "音频代理:开")).toBeTruthy();
+  });
+
+  it("普通源菜单不出现音频代理项", async () => {
+    const pinia = createPinia();
+    setActivePinia(pinia);
+    await useFeedsStore().load();
+    const container = await mountSidebar(pinia, flush);
+    container.querySelector<HTMLButtonElement>('button[aria-label="源管理菜单"]')!.click();
+    await nextTick();
+    await nextTick();
+    expect(findButton(container, "音频代理:关")).toBeUndefined();
+    expect(findButton(container, "音频代理:开")).toBeUndefined();
   });
 
   it("刷新成功但重载失败时仍显示「已刷新」而非「刷新失败」", async () => {
