@@ -14,6 +14,9 @@ export interface Feed {
   title: string;
   description: string | null;
   iconUrl: string | null;
+  author: string | null;
+  isPodcast: boolean;
+  audioProxy: boolean;
   categoryId: number | null;
   sortOrder: number;
   lastFetchedAt: string | null;
@@ -50,6 +53,12 @@ export interface ArticleListItem {
   isStarred: boolean;
   isLater: boolean;
   hasFullText: boolean;
+  audioUrl: string | null;
+  audioType: string | null;
+  audioDurationSec: number | null;
+  episodeNumber: number | null;
+  seasonNumber: number | null;
+  audioProxy: boolean;
 }
 
 export interface ArticleDetail extends ArticleListItem {
@@ -83,6 +92,11 @@ export interface ParsedItem {
   content: string | null;
   imageUrl: string | null;
   lang: string | null;
+  audioUrl: string | null;
+  audioType: string | null;
+  audioDurationSec: number | null;
+  episodeNumber: number | null;
+  seasonNumber: number | null;
 }
 
 export interface FeedParseResult {
@@ -90,7 +104,21 @@ export interface FeedParseResult {
   siteUrl: string | null;
   description: string | null;
   iconUrl: string | null;
+  author: string | null;
   items: ParsedItem[];
+}
+
+export interface PodcastSummary {
+  feedId: number;
+  title: string;
+  author: string | null;
+  description: string | null;
+  siteUrl: string | null;
+  coverUrl: string | null;
+  audioProxy: boolean;
+  episodeCount: number;
+  unreadCount: number;
+  latestPublishedAt: string;
 }
 
 export interface RefreshResult {

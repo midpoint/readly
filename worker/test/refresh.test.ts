@@ -155,3 +155,53 @@ describe("refreshDueFeeds", () => {
     expect(new Date(row!.next_refresh_at).getTime()).toBeGreaterThanOrEqual(before + 30 * 60_000);
   });
 });
+
+const PODCAST_XML = (audio: boolean) => `<?xml version="1.0"?>
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel>
+<title>播客源</title><link>https://pod.example.com</link>
+<itunes:author>主播</itunes:author>
+<itunes:image href="https://pod.example.com/cover.jpg"/>
+<item>
+  <title>第一集</title><guid>p1</guid>
+  <pubDate>Mon, 13 Oct 2025 08:00:00 GMT</pubDate>
+  <description>${audio ? "新说明" : "原文"}</description>
+  ${audio ? `<enclosure url="https://cdn.example.com/p1.mp3" type="audio/mpeg" length="1"/>
+  <itunes:duration>10:00</itunes:duration><itunes:episode>1</itunes:episode><itunes:season>3</itunes:season>` : ""}
+</item>
+${audio ? `<item><title>第二集</title><guid>p2</guid><pubDate>Tue, 14 Oct 2025 08:00:00 GMT</pubDate><enclosure url="https://cdn.example.com/p2.m4a" type="audio/mp4"/></item>` : ""}
+</channel></rss>`;
+
+describe("播客入库", () => {
+  it("历史文章补音频字段但不增加 inserted,且不覆盖原文/状态", async () => {
+    const id = await insertFeed("https://pod.example.com/rss");
+    const deps = { id, url: "https://pod.example.com/rss", lastEtag: null, lastModified: null };
+    const firstMock = vi.fn().mockImplementation(async () => new Response(PODCAST_XML(false), { status: 200 }));
+    const first = await fetchFeedIntoDb(env.DB, deps, { fetchFn: firstMock as unknown as typeof fetch });
+    expect(first.inserted).toBe(1);
+    expect(first.author).toBe("主播");
+
+    // 模拟用户已收藏/已读并保留原文
+    const art = await env.DB.prepare("SELECT id, content FROM articles WHERE feed_id = ? AND guid = 'p1'").bind(id).first<{ id: number; content: string }>();
+    await env.DB.prepare("INSERT INTO article_states (article_id, is_read, is_starred) VALUES (?, 1, 1)").bind(art!.id).run();
+
+    const secondMock = vi.fn().mockImplementation(async () => new Response(PODCAST_XML(true), { status: 200 }));
+    const second = await fetchFeedIntoDb(env.DB, deps, { fetchFn: secondMock as unknown as typeof fetch });
+    expect(second.inserted).toBe(1); // 仅 p2 为新增
+
+    const row = await env.DB.prepare(
+      "SELECT content, audio_url, audio_type, audio_duration_sec, episode_number, season_number FROM articles WHERE feed_id = ? AND guid = 'p1'"
+    ).bind(id).first<{ content: string; audio_url: string; audio_type: string; audio_duration_sec: number; episode_number: number; season_number: number }>();
+    expect(row!.content).toBe("原文");
+    expect(row!.audio_url).toBe("https://cdn.example.com/p1.mp3");
+    expect(row!.audio_type).toBe("audio/mpeg");
+    expect(row!.audio_duration_sec).toBe(600);
+    expect(row!.episode_number).toBe(1);
+    expect(row!.season_number).toBe(3);
+
+    const state = await env.DB.prepare("SELECT is_read, is_starred FROM article_states WHERE article_id = ?").bind(art!.id).first<{ is_read: number; is_starred: number }>();
+    expect(state).toEqual({ is_read: 1, is_starred: 1 });
+
+    const p2 = await env.DB.prepare("SELECT audio_url, audio_type FROM articles WHERE feed_id = ? AND guid = 'p2'").bind(id).first<{ audio_url: string; audio_type: string }>();
+    expect(p2).toEqual({ audio_url: "https://cdn.example.com/p2.m4a", audio_type: "audio/mp4" });
+  });
+});

@@ -9,6 +9,8 @@ const articles = new Hono<{ Bindings: Env }>();
 const BASE_SELECT = `
   SELECT a.id, a.feed_id, f.title AS feed_title, f.icon_url AS feed_icon_url,
          a.title, a.url, a.author, a.published_at, a.excerpt, a.image_url,
+         a.audio_url, a.audio_type, a.audio_duration_sec, a.episode_number, a.season_number,
+         f.audio_proxy,
          (a.content_full IS NOT NULL) AS has_full_text,
          COALESCE(s.is_read, 0) AS is_read,
          COALESCE(s.is_starred, 0) AS is_starred,
@@ -20,6 +22,8 @@ const BASE_SELECT = `
 const DETAIL_SELECT = `
   SELECT a.id, a.feed_id, f.title AS feed_title, f.icon_url AS feed_icon_url,
          a.title, a.url, a.author, a.published_at, a.excerpt, a.image_url,
+         a.audio_url, a.audio_type, a.audio_duration_sec, a.episode_number, a.season_number,
+         f.audio_proxy,
          a.content, a.content_full, a.ai_summary, a.ai_translation, a.extracted_at,
          (a.content_full IS NOT NULL) AS has_full_text,
          COALESCE(s.is_read, 0) AS is_read,
@@ -67,6 +71,7 @@ articles.get("/articles", async (c) => {
     binds.push(Number(categoryId));
     where.push("f.category_id = ?");
   }
+  if (c.req.query("audio") === "1") where.push("a.audio_url IS NOT NULL");
 
   const cursor = parseCursor(c.req.query("cursor"));
   if (c.req.query("cursor") && !cursor) return fail(c, 400, "invalid_cursor", "游标格式非法");

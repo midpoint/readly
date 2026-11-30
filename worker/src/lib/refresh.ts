@@ -19,6 +19,7 @@ export interface FetchIntoResult {
   siteUrl?: string | null;
   iconUrl?: string | null;
   description?: string | null;
+  author?: string | null;
   etag?: string | null;
   lastModified?: string | null;
 }
@@ -49,19 +50,41 @@ export async function fetchFeedIntoDb(
   }
 
   const insertStmt = `INSERT OR IGNORE INTO articles
-    (feed_id, guid, url, title, author, published_at, excerpt, content, image_url, lang)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    (feed_id, guid, url, title, author, published_at, excerpt, content, image_url, lang,
+     audio_url, audio_type, audio_duration_sec, episode_number, season_number)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  // 旧文章(已入库但无音频)补全音频字段;不覆盖正文/全文/AI/状态。
+  const backfillAudioStmt = `UPDATE articles
+    SET audio_url = ?, audio_type = ?, audio_duration_sec = ?, episode_number = ?, season_number = ?
+    WHERE feed_id = ? AND guid = ? AND audio_url IS NULL`;
   let inserted = 0;
   for (let i = 0; i < items.length; i += 50) {
     const chunk = items.slice(i, i + 50);
-    const results = await db.batch(
-      chunk.map((it) =>
+    const statements: D1PreparedStatement[] = [];
+    const kinds: ("insert" | "update")[] = [];
+    for (const it of chunk) {
+      statements.push(
         db
           .prepare(insertStmt)
-          .bind(feed.id, it.guid, it.url, it.title, it.author, it.publishedAt, it.excerpt, it.content, it.imageUrl, it.lang)
-      )
-    );
-    inserted += results.reduce((n, r) => n + (r.meta.changes ?? 0), 0);
+          .bind(
+            feed.id, it.guid, it.url, it.title, it.author, it.publishedAt, it.excerpt, it.content, it.imageUrl, it.lang,
+            it.audioUrl, it.audioType, it.audioDurationSec, it.episodeNumber, it.seasonNumber
+          )
+      );
+      kinds.push("insert");
+      if (it.audioUrl) {
+        statements.push(
+          db
+            .prepare(backfillAudioStmt)
+            .bind(it.audioUrl, it.audioType, it.audioDurationSec, it.episodeNumber, it.seasonNumber, feed.id, it.guid)
+        );
+        kinds.push("update");
+      }
+    }
+    const results = await db.batch(statements);
+    results.forEach((r, idx) => {
+      if (kinds[idx] === "insert") inserted += r.meta.changes ?? 0;
+    });
   }
 
   return {
@@ -71,6 +94,7 @@ export async function fetchFeedIntoDb(
     siteUrl: parsed.siteUrl,
     iconUrl: parsed.iconUrl,
     description: parsed.description,
+    author: parsed.author,
     etag: res.headers.get("ETag"),
     lastModified: res.headers.get("Last-Modified"),
   };
@@ -118,12 +142,16 @@ export async function refreshDueFeeds(
              site_url = COALESCE(site_url, ?),
              icon_url = COALESCE(icon_url, ?),
              description = COALESCE(description, ?),
+             author = COALESCE(author, ?),
              last_etag = COALESCE(?, last_etag),
              last_modified = COALESCE(?, last_modified),
              last_fetched_at = ?, next_refresh_at = ?, error_count = 0, last_error = NULL
            WHERE id = ?`
         )
-        .bind(r.title ?? null, r.title ?? null, r.siteUrl ?? null, r.iconUrl ?? null, r.description ?? null, r.etag ?? null, r.lastModified ?? null, nowIso, next, feed.id)
+        .bind(
+          r.title ?? null, r.title ?? null, r.siteUrl ?? null, r.iconUrl ?? null, r.description ?? null, r.author ?? null,
+          r.etag ?? null, r.lastModified ?? null, nowIso, next, feed.id
+        )
         .run();
     } catch (e) {
       const errCount = feed.error_count + 1;

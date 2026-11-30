@@ -202,6 +202,28 @@ describe("feeds API", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("not_found");
   });
 
+  it("播客源:isPodcast 派生、audioProxy PATCH 及非法值", async () => {
+    const feed = await env.DB.prepare("INSERT INTO feeds (url, title) VALUES ('https://pod.example.com/rss', '播客源')").run();
+    const id = Number(feed.meta.last_row_id);
+    await env.DB.prepare(
+      "INSERT INTO articles (feed_id, guid, title, published_at, audio_url, audio_type) VALUES (?, 'e1', '单集', '2025-10-12T08:00:00.000Z', 'https://cdn.example.com/e1.mp3', 'audio/mpeg')"
+    ).bind(id).run();
+    await env.DB.prepare("INSERT INTO feeds (url, title) VALUES ('https://blog.example.com/rss', '普通源')").run();
+
+    const feeds = (await (await apiFetch("/api/feeds")).json()) as { id: number; isPodcast: boolean; audioProxy: boolean; author: string | null }[];
+    expect(feeds.find((f) => f.id === id)!.isPodcast).toBe(true);
+    expect(feeds.find((f) => f.id === id)!.audioProxy).toBe(false);
+    expect(feeds.filter((f) => f.id !== id).every((f) => !f.isPodcast)).toBe(true);
+
+    const patched = await apiFetch(`/api/feeds/${id}`, { method: "PATCH", body: { audioProxy: true } });
+    expect(patched.status).toBe(200);
+    expect(((await patched.json()) as { audioProxy: boolean }).audioProxy).toBe(true);
+
+    const bad = await apiFetch(`/api/feeds/${id}`, { method: "PATCH", body: { audioProxy: "yes" } });
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: { code: string } }).error.code).toBe("invalid_audio_proxy");
+  });
+
   it("分类不存在:整批 400,不产生任何源、不发出抓取", async () => {
     mockFeed("https://ok.example.com");
     const res = await apiFetch("/api/feeds", {

@@ -15,6 +15,12 @@ export interface ArticleRow {
   is_read: number;
   is_starred: number;
   is_later: number;
+  audio_url: string | null;
+  audio_type: string | null;
+  audio_duration_sec: number | null;
+  episode_number: number | null;
+  season_number: number | null;
+  audio_proxy: number;
   content?: string | null;
   content_full?: string | null;
   ai_summary?: string | null;
@@ -38,6 +44,12 @@ export function toArticleListItem(row: ArticleRow): ArticleListItem {
     isStarred: row.is_starred === 1,
     isLater: row.is_later === 1,
     hasFullText: row.has_full_text === 1,
+    audioUrl: row.audio_url,
+    audioType: row.audio_type,
+    audioDurationSec: row.audio_duration_sec,
+    episodeNumber: row.episode_number,
+    seasonNumber: row.season_number,
+    audioProxy: row.audio_proxy === 1,
   };
 }
 

@@ -15,6 +15,9 @@ interface Row {
   title: string;
   description: string | null;
   icon_url: string | null;
+  author: string | null;
+  audio_proxy: number;
+  is_podcast: number;
   category_id: number | null;
   sort_order: number;
   last_fetched_at: string | null;
@@ -32,6 +35,9 @@ function toFeed(row: Row): Feed {
     title: row.title,
     description: row.description,
     iconUrl: row.icon_url,
+    author: row.author,
+    isPodcast: row.is_podcast === 1,
+    audioProxy: row.audio_proxy === 1,
     categoryId: row.category_id,
     sortOrder: row.sort_order,
     lastFetchedAt: row.last_fetched_at,
@@ -47,7 +53,10 @@ const FEED_SELECT = `
     SELECT COUNT(*) FROM articles a
     LEFT JOIN article_states s ON s.article_id = a.id
     WHERE a.feed_id = f.id AND COALESCE(s.is_read, 0) = 0
-  ) AS unread_count
+  ) AS unread_count,
+  EXISTS(
+    SELECT 1 FROM articles a2 WHERE a2.feed_id = f.id AND a2.audio_url IS NOT NULL
+  ) AS is_podcast
   FROM feeds f`;
 
 feeds.get("/feeds", async (c) => {
@@ -87,12 +96,13 @@ async function subscribeOne(
     const r = await fetchFeedIntoDb(db, { id, url, lastEtag: null, lastModified: null }, { initialLimit: 50 });
     const title = r.title ?? url;
     await db
-      .prepare("UPDATE feeds SET title = ?, site_url = ?, icon_url = ?, description = ?, last_fetched_at = ?, next_refresh_at = ?, last_etag = ?, last_modified = ? WHERE id = ?")
+      .prepare("UPDATE feeds SET title = ?, site_url = ?, icon_url = ?, description = ?, author = ?, last_fetched_at = ?, next_refresh_at = ?, last_etag = ?, last_modified = ? WHERE id = ?")
       .bind(
         title,
         r.siteUrl ?? null,
         r.iconUrl ?? null,
         r.description ?? null,
+        r.author ?? null,
         new Date().toISOString(),
         new Date(Date.now() + 30 * 60_000).toISOString(),
         r.etag ?? null,
@@ -156,9 +166,20 @@ feeds.post("/feeds/:id/refresh", async (c) => {
   try {
     const r = await fetchFeedIntoDb(c.env.DB, { id: feed.id, url: feed.url, lastEtag: feed.last_etag, lastModified: feed.last_modified });
     await c.env.DB.prepare(
-      "UPDATE feeds SET last_fetched_at = ?, error_count = 0, last_error = NULL, last_etag = COALESCE(?, last_etag), last_modified = COALESCE(?, last_modified) WHERE id = ?"
+      `UPDATE feeds SET
+         title = CASE WHEN title = url AND ? IS NOT NULL THEN ? ELSE title END,
+         site_url = COALESCE(site_url, ?),
+         icon_url = COALESCE(icon_url, ?),
+         description = COALESCE(description, ?),
+         author = COALESCE(author, ?),
+         last_fetched_at = ?, error_count = 0, last_error = NULL,
+         last_etag = COALESCE(?, last_etag), last_modified = COALESCE(?, last_modified)
+       WHERE id = ?`
     )
-      .bind(new Date().toISOString(), r.etag ?? null, r.lastModified ?? null, id)
+      .bind(
+        r.title ?? null, r.title ?? null, r.siteUrl ?? null, r.iconUrl ?? null, r.description ?? null, r.author ?? null,
+        new Date().toISOString(), r.etag ?? null, r.lastModified ?? null, id
+      )
       .run();
     return ok(c, { inserted: r.inserted, notModified: r.notModified });
   } catch (e) {
@@ -171,8 +192,8 @@ feeds.post("/feeds/:id/refresh", async (c) => {
 feeds.patch("/feeds/:id", async (c) => {
   const id = Number(c.req.param("id"));
   const body = await c.req
-    .json<{ title?: unknown; categoryId?: unknown; sortOrder?: unknown; url?: unknown }>()
-    .catch(() => ({}) as { title?: unknown; categoryId?: unknown; sortOrder?: unknown; url?: unknown });
+    .json<{ title?: unknown; categoryId?: unknown; sortOrder?: unknown; url?: unknown; audioProxy?: unknown }>()
+    .catch(() => ({}) as { title?: unknown; categoryId?: unknown; sortOrder?: unknown; url?: unknown; audioProxy?: unknown });
 
   // —— 改址(先于小字段;保存即抓取校验,失败整体拒绝,库内概不落笔) ——
   let urlHandled = false;
@@ -199,7 +220,7 @@ feeds.patch("/feeds/:id", async (c) => {
       }
       try {
         await c.env.DB.prepare(
-          `UPDATE feeds SET url = ?, title = ?, site_url = ?, icon_url = ?, description = ?,
+          `UPDATE feeds SET url = ?, title = ?, site_url = ?, icon_url = ?, description = ?, author = ?,
              last_fetched_at = ?, next_refresh_at = ?, last_etag = ?, last_modified = ?,
              error_count = 0, last_error = NULL
            WHERE id = ?`
@@ -210,6 +231,7 @@ feeds.patch("/feeds/:id", async (c) => {
             r.siteUrl ?? null,
             r.iconUrl ?? null,
             r.description ?? null,
+            r.author ?? null,
             new Date().toISOString(),
             new Date(Date.now() + 30 * 60_000).toISOString(),
             r.etag ?? null,
@@ -243,6 +265,13 @@ feeds.patch("/feeds/:id", async (c) => {
   if (typeof body.sortOrder === "number") {
     sets.push("sort_order = ?");
     values.push(body.sortOrder);
+  }
+  if (body.audioProxy !== undefined) {
+    if (typeof body.audioProxy !== "boolean") {
+      return fail(c, 400, "invalid_audio_proxy", "audioProxy 必须为布尔值");
+    }
+    sets.push("audio_proxy = ?");
+    values.push(body.audioProxy ? 1 : 0);
   }
   if (sets.length === 0) {
     // 仅有 url 且已走完改址流程(含 no-op)时,回读返回;其余「无字段」维持原 400

@@ -170,3 +170,133 @@ describe("parseFeed", () => {
     expect(it0.excerpt!.length).toBe(401);
   });
 });
+
+const PODCAST_RSS = `<?xml version="1.0"?>
+<rss version="2.0"
+  xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+  xmlns:media="http://search.yahoo.com/mrss/">
+<channel>
+  <title>示例播客</title>
+  <link>https://pod.example.com</link>
+  <description>节目简介</description>
+  <itunes:author>主播甲</itunes:author>
+  <itunes:image href="https://pod.example.com/show.jpg"/>
+  <image><url>https://pod.example.com/legacy.jpg</url></image>
+  <item>
+    <title>第一集</title>
+    <link>https://pod.example.com/e1</link>
+    <guid>e1</guid>
+    <pubDate>Mon, 13 Oct 2025 08:00:00 GMT</pubDate>
+    <description><![CDATA[<p>show notes</p>]]></description>
+    <enclosure url="https://cdn.example.com/e1.mp3" type="audio/mpeg" length="123"/>
+    <itunes:duration>01:02:03</itunes:duration>
+    <itunes:episode>1</itunes:episode>
+    <itunes:season>2</itunes:season>
+    <itunes:image href="https://pod.example.com/e1.jpg"/>
+  </item>
+  <item>
+    <title>媒体音频</title>
+    <guid>e2</guid>
+    <media:content url="https://cdn.example.com/e2.m4a" medium="audio" type="audio/mp4"/>
+    <media:content url="https://cdn.example.com/cover2.jpg" medium="image" type="image/jpeg"/>
+    <itunes:duration>123</itunes:duration>
+  </item>
+  <item>
+    <title>无 MIME 音频</title>
+    <guid>e3</guid>
+    <enclosure url="https://cdn.example.com/e3.mp3"/>
+    <media:group>
+      <media:content url="https://cdn.example.com/group.m4a" type="audio/mp4"/>
+    </media:group>
+  </item>
+</channel></rss>`;
+
+const PODCAST_ATOM = `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+  <title>Atom 播客</title>
+  <link href="https://atom.pod/" rel="alternate"/>
+  <itunes:author>主播乙</itunes:author>
+  <entry>
+    <title>Atom 单集</title>
+    <id>a1</id>
+    <link href="https://atom.pod/a1" rel="alternate"/>
+    <link href="https://cdn.example.com/a1.mp3" rel="enclosure" type="audio/mpeg"/>
+    <updated>2025-10-12T10:30:00Z</updated>
+    <itunes:duration>02:03</itunes:duration>
+  </entry>
+</feed>`;
+
+describe("播客字段解析", () => {
+  it("RSS:节目元数据、enclosure 音频、iTunes 时长/季集/封面,且音频 media 不当封面", () => {
+    const r = parseFeed(PODCAST_RSS);
+    expect(r.author).toBe("主播甲");
+    expect(r.iconUrl).toBe("https://pod.example.com/show.jpg");
+
+    const e1 = r.items[0]!;
+    expect(e1.audioUrl).toBe("https://cdn.example.com/e1.mp3");
+    expect(e1.audioType).toBe("audio/mpeg");
+    expect(e1.audioDurationSec).toBe(3723);
+    expect(e1.episodeNumber).toBe(1);
+    expect(e1.seasonNumber).toBe(2);
+    expect(e1.imageUrl).toBe("https://pod.example.com/e1.jpg");
+
+    const e2 = r.items[1]!;
+    expect(e2.audioUrl).toBe("https://cdn.example.com/e2.m4a");
+    expect(e2.audioType).toBe("audio/mp4");
+    expect(e2.audioDurationSec).toBe(123);
+    expect(e2.imageUrl).toBe("https://cdn.example.com/cover2.jpg"); // 音频 media:content 不得成为封面
+    expect(e2.audioDurationSec).not.toBeNull();
+  });
+
+  it("无 MIME 时按扩展名识别音频;media:group 音频也被识别", () => {
+    const r = parseFeed(PODCAST_RSS);
+    const e3 = r.items[2]!;
+    expect(e3.audioUrl).toBe("https://cdn.example.com/e3.mp3");
+    expect(e3.audioType).toBeNull();
+  });
+
+  it("Atom rel=enclosure 音频与 iTunes 时长", () => {
+    const r = parseFeed(PODCAST_ATOM);
+    expect(r.author).toBe("主播乙");
+    const e = r.items[0]!;
+    expect(e.audioUrl).toBe("https://cdn.example.com/a1.mp3");
+    expect(e.audioType).toBe("audio/mpeg");
+    expect(e.audioDurationSec).toBe(123);
+  });
+
+  it("JSON Feed attachments 音频与时长", () => {
+    const body = JSON.stringify({
+      version: "https://jsonfeed.org/version/1.1",
+      title: "JSON 播客",
+      items: [
+        {
+          id: "j1",
+          url: "https://json.pod/j1",
+          title: "单集",
+          content_html: "<p>notes</p>",
+          attachments: [
+            { url: "https://cdn.example.com/j1.m4a", mime_type: "audio/mp4", duration_in_seconds: 90 },
+            { url: "https://cdn.example.com/j1.jpg", mime_type: "image/jpeg" },
+          ],
+        },
+      ],
+    });
+    const r = parseFeed(body, "application/feed+json");
+    const it = r.items[0]!;
+    expect(it.audioUrl).toBe("https://cdn.example.com/j1.m4a");
+    expect(it.audioType).toBe("audio/mp4");
+    expect(it.audioDurationSec).toBe(90);
+    expect(it.episodeNumber).toBeNull();
+  });
+
+  it("普通文章不产生音频字段", () => {
+    const r = parseFeed(RSS2);
+    for (const item of r.items) {
+      expect(item.audioUrl).toBeNull();
+      expect(item.audioType).toBeNull();
+      expect(item.audioDurationSec).toBeNull();
+      expect(item.episodeNumber).toBeNull();
+      expect(item.seasonNumber).toBeNull();
+    }
+  });
+});

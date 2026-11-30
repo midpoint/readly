@@ -13,6 +13,9 @@ export function timingSafeEqualStr(a: string, b: string): boolean {
 }
 
 export const authMiddleware: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
+  // 音频媒体端点由 HMAC 签名保护(<audio> 无法携带 Bearer);仅精确匹配这一条路径。
+  const path = c.req.path;
+  if (typeof path === "string" && /^\/api\/articles\/\d+\/audio$/.test(path)) return next();
   const token = c.env.AUTH_TOKEN;
   if (!token) return next();
   const header = c.req.header("Authorization") ?? "";

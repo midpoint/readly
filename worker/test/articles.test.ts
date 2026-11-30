@@ -152,4 +152,37 @@ describe("articles API", () => {
     expect((await apiFetch("/api/articles/999")).status).toBe(404);
     expect((await apiFetch("/api/articles/999", { method: "PATCH", body: { is_read: true } })).status).toBe(404);
   });
+
+  it("列表/详情返回音频字段,audio=1 只保留带音频单集", async () => {
+    const feed = await env.DB.prepare("INSERT INTO feeds (url, title, audio_proxy) VALUES ('https://pod.example.com/rss', '播客源', 1)").run();
+    const feedId = Number(feed.meta.last_row_id);
+    const plain = await env.DB.prepare(
+      "INSERT INTO articles (feed_id, guid, title, published_at) VALUES (?, 'plain', '普通文章', '2025-10-11T08:00:00.000Z')"
+    ).bind(feedId).run();
+    const ep = await env.DB.prepare(
+      `INSERT INTO articles (feed_id, guid, title, published_at, audio_url, audio_type, audio_duration_sec, episode_number, season_number)
+       VALUES (?, 'ep1', '单集', '2025-10-12T08:00:00.000Z', 'https://cdn.example.com/e1.mp3', 'audio/mpeg', 125, 2, 1)`
+    ).bind(feedId).run();
+
+    const page = (await (await apiFetch("/api/articles?audio=1")).json()) as {
+      items: { id: number; audioUrl: string | null; audioDurationSec: number | null; audioProxy: boolean; episodeNumber: number | null }[];
+    };
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]!.id).toBe(Number(ep.meta.last_row_id));
+    expect(page.items[0]!.audioUrl).toBe("https://cdn.example.com/e1.mp3");
+    expect(page.items[0]!.audioDurationSec).toBe(125);
+    expect(page.items[0]!.episodeNumber).toBe(2);
+    expect(page.items[0]!.audioProxy).toBe(true);
+
+    const all = (await (await apiFetch("/api/articles?limit=10")).json()) as { items: { id: number; audioUrl: string | null }[] };
+    expect(all.items).toHaveLength(2);
+    expect(all.items.find((i) => i.id === Number(plain.meta.last_row_id))!.audioUrl).toBeNull();
+
+    const detail = (await (await apiFetch(`/api/articles/${ep.meta.last_row_id}`)).json()) as {
+      audioUrl: string | null;
+      audioType: string | null;
+      seasonNumber: number | null;
+    };
+    expect(detail).toMatchObject({ audioUrl: "https://cdn.example.com/e1.mp3", audioType: "audio/mpeg", seasonNumber: 1 });
+  });
 });
