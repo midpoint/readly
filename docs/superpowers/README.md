@@ -27,6 +27,7 @@
 | 侧栏精简 + 功能入设置 | [2026-10-16 设计](specs/2026-10-16-sidebar-slim-settings-design.md) | [计划](plans/2026-10-16-readly-sidebar-slim-settings.md) |
 | Google Reader API 核心同步 | [2026-10-29 设计](specs/2026-10-29-google-reader-api-design.md) | [计划](plans/2026-10-29-readly-google-reader-api.md) |
 | Fever API 同步 | [2026-10-30 设计](specs/2026-10-30-fever-api-design.md) | [计划](plans/2026-10-30-readly-fever-api.md) |
+| 播客支持 | [2026-11-30 设计](specs/2026-11-30-podcasts-design.md) | [计划](plans/2026-11-30-podcasts.md) |
 
 ## 阅读顺序建议
 

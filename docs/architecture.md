@@ -45,12 +45,13 @@ Worker 同时承担五类职责:
 ### Worker(服务端)
 
 - Hono 路由,入口 `worker/src/index.ts`;路由在 `worker/src/routes/`,可复用逻辑在 `worker/src/lib/`。
-- `/api/*` 统一经过 `worker/src/auth.ts` 的 Bearer Token 中间件;比较使用常量时间实现。
+- `/api/*` 统一经过 `worker/src/auth.ts` 的 Bearer Token 中间件;比较使用常量时间实现。唯一例外是精确匹配 `/api/articles/:id/audio` 的媒体端点:浏览器 `<audio>` 无法附加 Bearer 头,改由 6 小时 HMAC 签名 URL 保护(`lib/audio-signature.ts`)。签发地址的 `/api/articles/:id/audio-url` 仍需 Bearer。
 - 抓取与解析:
   - `lib/http.ts`:带超时/大小限制的请求;
   - `lib/charset.ts`:头 charset → XML 声明 → BOM → UTF-8 的级联解码,覆盖 GBK/Big5 等;
   - `lib/feed-parser.ts`:RSS/Atom 解析;
-  - `lib/refresh.ts`:到期源调度、条件请求(ETag/Last-Modified)、增量入库与错误计数。
+  - `lib/refresh.ts`:到期源调度、条件请求(ETag/Last-Modified)、增量入库与错误计数;播客音频字段随插入写入,并对历史条目做条件回填(不覆盖正文/状态)。
+  - `lib/audio-proxy.ts`:流式转发音频(不缓冲),初始地址与每次重定向都经 `assertSafeUrl` 校验,只对收到响应头阶段计时;`routes/audio.ts` 白名单透传状态码与响应头,拒绝 HTML 内容。
 - 安全:
   - `lib/ssrf.ts`:AI 代理只允许公网目标,拒绝重定向绕过;
   - `lib/greader.ts`:GReader 凭据派生与条目形状;
@@ -69,8 +70,8 @@ Worker 同时承担五类职责:
 | 表 | 用途 |
 |---|---|
 | `categories` | 分类(名称、排序) |
-| `feeds` | 订阅源(URL、标题、站点、分类、抓取状态、ETag/Last-Modified、错误信息) |
-| `articles` | 文章(标题、作者、发布时间、摘要、正文、全文、语言、AI 摘要等) |
+| `feeds` | 订阅源(URL、标题、站点、作者、分类、抓取状态、ETag/Last-Modified、音频代理开关、错误信息) |
+| `articles` | 文章(标题、作者、发布时间、摘要、正文、全文、语言、AI 摘要、音频地址/类型/时长/季集号等) |
 | `article_states` | 已读/收藏/稍后状态与对应时间戳 |
 | `settings` | 键值设置(阅读偏好、AI 服务商、GReader/Fever 凭据等,值为 JSON) |
 
@@ -80,6 +81,7 @@ Worker 同时承担五类职责:
 - `articles` 删除时级联删除 `article_states`;删除订阅源时级联删除文章。
 - `published_at` 使用 ISO 8601 字符串存储,分页与按时间过滤使用字典序比较。
 - 设置值在 `settings.value` 中存 JSON;GReader/Fever 密码与(开启云同步时的)AI 密钥也在此表中,备份时需按敏感数据处理。
+- 播客不建第二套内容表:单集仍是 `articles`(`audio_url` 非空),节目是由 `feeds` + 音频单集派生的视图;`idx_articles_audio_feed` 部分索引服务音频过滤与聚合。
 
 ## 数据流
 
@@ -118,6 +120,13 @@ Worker 同时承担五类职责:
 2. 直连模式由浏览器请求服务商;代理模式请求 `/api/ai/chat`,Worker 校验目标地址后转发。
 3. 摘要结果写入文章缓存(`articles.ai_summary`),并展示在阅读区。
 
+### 6. 播客播放
+
+1. `GET /api/podcasts` 聚合存在音频单集的源:单集数、未读数、最新时间与封面回退。
+2. 前端全局播放器优先直连 `audio_url`;源开启 `audio_proxy` 后先取 `/api/articles/:id/audio-url` 的签名地址,再经 Worker Range 代理取流。
+3. 代理只读 D1 中的音频地址,客户端不能借签名 URL 请求任意目标;签名绑定文章 ID 与过期时间,轮换 `AUTH_TOKEN` 会立即使旧签名失效。
+4. 播放进度与倍速存于本机 localStorage,不写 D1,也不跨设备;单集仍走文章流,已读/收藏/稍后读照常可用。
+
 ## 关键设计取舍
 
 - **单 Worker + D1**:减少部署与运维面;静态资源、API、GReader、Fever 同源,客户端只需一个域名。
@@ -126,6 +135,8 @@ Worker 同时承担五类职责:
 - **第三方客户端独立凭据**:GReader 与 Fever 各有一组密码,与 `AUTH_TOKEN` 分离,便于单独停用/轮换而不影响网页登录。
 - **无 ORM**:D1 语句直接写在路由/库中,迁移用 SQL 文件,便于审计和适配 D1 限制(如批量绑定参数上限)。
 - **渐进式增强**:PWA 只缓存应用壳;文章数据经 API 获取,IndexedDB 镜像仅服务聚类/关键词等本地计算;写操作需要网络。
+- **播客默认直连**:代理会增加 Worker 请求与流量,因此按源显式开启、不自动回退;范围请求原样透传,上游返回 200 时也照实返回,不伪造 206。
+- **进度只在本机**:避免新增状态表与跨设备冲突;收听进度与已读状态相互独立。
 
 ## 目录职责
 

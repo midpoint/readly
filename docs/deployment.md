@@ -58,6 +58,8 @@ pnpm --filter @readly/worker run deploy
 
 先迁移再部署,避免新代码访问旧表结构。若使用 Workers Builds,deploy command 已包含远端迁移(见下文)。
 
+从早期版本升级到含播客支持的版本时,`0002_podcasts.sql` 会新增音频字段并在迁移中清空抓取校验器;部署后网页点一次「刷新订阅」或等待 cron 分批重抓,以回填仍可获取的历史单集音频。
+
 ### 自定义域名
 
 在 Cloudflare 后台的 Worker → **Settings → Domains & Routes** 添加自定义域名。Google Reader 客户端填写这个域名即可,通常不需要带 `/reader` 或 `/api` 路径。
@@ -104,6 +106,7 @@ pnpm --filter @readly/worker run deploy
 ## 免费额度与规模
 
 - **Workers 免费版**:单次调用 CPU 约 10ms。刷新默认每批 2 个源(`refresh_batch_size`),cron 每分钟推进一批;源较多(>50)时建议升级 Workers Paid。
+- **播客音频代理**:默认直连,不消耗 Worker 流量;按源开启代理后,音频流经 Worker,会计入请求数与流量。大量收听时请留意免费额度。
 - **D1 免费版**:5GB 存储、每日 500 万行读,个人使用通常足够。
 - **Workers Builds**:约 3,000 构建分钟/月;本项目构建约 1–2 分钟。
 
