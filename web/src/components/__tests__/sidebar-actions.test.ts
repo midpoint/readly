@@ -76,21 +76,25 @@ function findButton(container: HTMLElement, label: string): HTMLButtonElement | 
   return [...container.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
 }
 
-// 打开某源行的「⋯」→「重命名」,返回行内输入框
+// 打开某源行的「⋯」→「重命名」,返回行内输入框。
+// 用 waitFor 等待渲染(而非固定 nextTick 次数):CI 与 worker 测试并发时调度更慢。
 async function openRename(container: HTMLElement): Promise<HTMLInputElement> {
   const menuButton = container.querySelector<HTMLButtonElement>('button[aria-label="源管理菜单"]');
   expect(menuButton).toBeTruthy();
   menuButton!.click();
-  await nextTick();
-  await nextTick();
-  const renameItem = findButton(container, "重命名");
-  expect(renameItem).toBeTruthy();
-  renameItem!.click();
-  await nextTick();
-  await nextTick();
-  const input = container.querySelector<HTMLInputElement>("input");
-  expect(input).toBeTruthy();
-  return input!;
+
+  const renameItem = await vi.waitFor(() => {
+    const btn = findButton(container, "重命名");
+    expect(btn).toBeTruthy();
+    return btn!;
+  });
+  renameItem.click();
+
+  return vi.waitFor(() => {
+    const input = container.querySelector<HTMLInputElement>("input");
+    expect(input).toBeTruthy();
+    return input!;
+  });
 }
 
 // 模拟键入:设值 + input 事件 + 等 Vue 重渲染

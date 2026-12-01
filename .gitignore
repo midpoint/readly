@@ -14,3 +14,6 @@ coverage/
 
 # 过程留档与面板工件(设计/计划在 docs/,此处为执行台账与对照台)
 .superpowers/
+
+# cc-connect 运行时附件/日志(非源码)
+.cc-connect/

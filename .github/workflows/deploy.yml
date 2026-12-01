@@ -50,9 +50,10 @@ jobs:
         if: steps.guard.outputs.ready == 'true'
         run: pnpm build
 
+      # 串行执行各包测试:并发时 miniflare 启动争用 CPU,曾使 web 侧栏 UI 用例固定 nextTick 等待不足而偶发失败
       - name: 质量门(类型检查 + 全量测试)
         if: steps.guard.outputs.ready == 'true'
-        run: pnpm -r typecheck && pnpm -r test
+        run: pnpm -r typecheck && pnpm -r --workspace-concurrency=1 test
 
       - name: 应用 D1 迁移(远端,幂等)
         if: steps.guard.outputs.ready == 'true'
