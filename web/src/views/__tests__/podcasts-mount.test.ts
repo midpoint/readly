@@ -188,6 +188,36 @@ describe("Podcasts 页面", () => {
     expect(toggle).toHaveBeenCalled();
   });
 
+  it("正在播放当前节目的单集时出现页内播放卡片;切到其它节目后消失", async () => {
+    mockApi([show(1), show(2)], {
+      1: { items: [episode(11, 1)], nextCursor: null },
+      2: { items: [episode(21, 2)], nextCursor: null },
+    });
+    const player = usePlayerStore();
+    const container = await mount();
+    expect(container.querySelector("[data-podcast-player]")).toBeNull();
+
+    player.current = {
+      articleId: 11,
+      feedId: 1,
+      title: "单集 11",
+      feedTitle: "节目 1",
+      coverUrl: null,
+      audioUrl: "https://cdn.example.com/11.mp3",
+      audioDurationSec: 100,
+      audioProxy: false,
+    };
+    await nextTick();
+    const card = container.querySelector("[data-podcast-player]");
+    expect(card).not.toBeNull();
+    expect(card!.querySelector("[data-episode-card]")).not.toBeNull();
+    expect(card!.textContent).toContain("第 11 集");
+
+    container.querySelector<HTMLElement>("[data-show-id='2']")!.click();
+    await flush();
+    expect(container.querySelector("[data-podcast-player]")).toBeNull(); // 不属于当前节目
+  });
+
   it("继续收听卡片展示最近播放,点击后取详情再播放", async () => {
     mockApi([show(1)], { 1: { items: [episode(11, 1)], nextCursor: null } });
     const player = usePlayerStore();

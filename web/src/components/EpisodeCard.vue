@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { ArticleDetail } from "@readly/shared";
+import type { ArticleListItem } from "@readly/shared";
 import { formatDuration } from "@/modules/time";
 import { usePlayerStore } from "@/stores/player";
 
-const props = defineProps<{ article: ArticleDetail }>();
+// 阅读页传详情、播客页传列表项:两者共有音频与展示字段
+const props = defineProps<{ article: ArticleListItem }>();
 const player = usePlayerStore();
 
 const active = computed(() => player.current?.articleId === props.article.id);

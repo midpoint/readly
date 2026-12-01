@@ -153,6 +153,7 @@ const seg = (active: boolean) =>
 
     <div :class="section">
       <p :class="label">全文抓取</p>
+      <p class="mt-1 text-[11px] text-neutral-500 dark:text-neutral-400">Worker 代理抓取原文,正文在本地提取,不上传第三方转换服务。</p>
       <label class="mt-1.5 flex items-center gap-2 text-xs text-neutral-600 dark:text-neutral-300">
         <input type="checkbox" :checked="settings.fetchPrefs.auto" class="accent-[var(--accent)]" @change="settings.updateFetchPrefs({ auto: ($event.target as HTMLInputElement).checked })" />
         摘要过短时自动抓取原文

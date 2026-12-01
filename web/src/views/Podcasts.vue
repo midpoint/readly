@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import type { ArticleDetail, ArticleListItem } from "@readly/shared";
 import { api } from "@/api/client";
 import ArticleMarks from "@/components/ArticleMarks.vue";
+import EpisodeCard from "@/components/EpisodeCard.vue";
 import { getProgress } from "@/modules/audio-progress";
 import { formatDuration } from "@/modules/time";
 import { usePlayerStore } from "@/stores/player";
@@ -69,6 +70,13 @@ async function resumeLast(): Promise<void> {
     message.value = e instanceof Error ? e.message : "继续播放失败";
   }
 }
+
+// 页内播放卡片:仅当正在播放/加载的单集属于当前节目的单集列表时展示;播客页内联,便于就地拖动/倍速
+const activeEpisode = computed(() => {
+  const cur = player.current;
+  if (!cur) return null;
+  return store.episodes.find((e) => e.id === cur.articleId) ?? null;
+});
 
 function episodeProgress(item: ArticleListItem): number {
   if (player.current?.articleId === item.id && player.position > 0) return player.position;
@@ -164,6 +172,10 @@ function progressPct(item: ArticleListItem): number {
                   在阅读器中查看全部
                 </button>
               </div>
+            </div>
+
+            <div v-if="activeEpisode" data-podcast-player class="mt-4">
+              <EpisodeCard :article="activeEpisode" />
             </div>
 
             <div class="mt-4 divide-y divide-neutral-100 dark:divide-neutral-800">

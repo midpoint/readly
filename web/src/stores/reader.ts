@@ -47,8 +47,14 @@ export const useReaderStore = defineStore("reader", () => {
     fullTextError.value = null;
     fullTextNote.value = null;
     try {
+      // 优先:Worker 仅代理抓取原文,正文由本地 Readability 提取(不依赖任何在线转换服务)
       const res = await api<{ html: string; finalUrl: string; truncated: boolean }>("/api/proxy/html", { query: { url: a.url } });
-      const result = extractFromHtml(res.html, res.finalUrl);
+      let result: ReturnType<typeof extractFromHtml>;
+      try {
+        result = extractFromHtml(res.html, res.finalUrl);
+      } catch {
+        throw new Error("本地提取正文失败(页面结构不支持)");
+      }
       if (article.value?.id !== a.id) return; // 中途切文,丢弃结果
       if (result.html.length > 512 * 1024) {
         article.value.contentFull = result.html;
