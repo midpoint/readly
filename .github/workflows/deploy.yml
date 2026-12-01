@@ -6,6 +6,10 @@
 name: Deploy to Cloudflare (manual fallback)
 
 on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
   workflow_dispatch:
 
 concurrency:
