@@ -193,7 +193,7 @@ watch(() => reader.article?.id, () => void nextTick(setupScrollObserver));
             >
               {{ ai.summaryState === "loading" ? "生成中…" : "AI 摘要" }}
             </button>
-            <button :class="btn" @click="showThemePanel = !showThemePanel">Aa 主题</button>
+            <button :class="btn" data-reader-settings title="字体、字号、行距与页面宽度" @click="showThemePanel = !showThemePanel">Aa 阅读设置</button>
             <a v-if="reader.article.url" :href="reader.article.url" target="_blank" rel="noopener noreferrer" :class="btn">原文</a>
           </div>
         </div>

@@ -68,6 +68,30 @@ const seg = (active: boolean) =>
     </div>
 
     <div :class="section">
+      <p :class="label">字体</p>
+      <select :value="prefs.fontFamily" data-pref="fontFamily" class="mt-1 w-full rounded-lg border border-neutral-300 bg-transparent px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100" @change="setFont">
+        <option value="system">系统无衬线</option>
+        <option value="serif">中文衬线</option>
+      </select>
+      <p class="mt-1 truncate text-[10px] text-neutral-400" :style="{ fontFamily: FONT_STACKS[prefs.fontFamily] }">示例:阅读是随身携带的避难所</p>
+    </div>
+
+    <div :class="section">
+      <p :class="label">字号 {{ prefs.fontSize }}px</p>
+      <input type="range" min="14" max="24" step="1" :value="prefs.fontSize" data-pref="fontSize" class="mt-1 w-full accent-[var(--accent)]" @input="setNumber('fontSize', $event)" />
+    </div>
+
+    <div :class="section">
+      <p :class="label">行距 {{ prefs.lineHeight.toFixed(1) }}</p>
+      <input type="range" min="1.4" max="2.2" step="0.1" :value="prefs.lineHeight" data-pref="lineHeight" class="mt-1 w-full accent-[var(--accent)]" @input="setNumber('lineHeight', $event)" />
+    </div>
+
+    <div :class="section">
+      <p :class="label">页面宽度 {{ prefs.contentWidth }}px</p>
+      <input type="range" min="560" max="900" step="20" :value="prefs.contentWidth" data-pref="contentWidth" class="mt-1 w-full accent-[var(--accent)]" @input="setNumber('contentWidth', $event)" />
+    </div>
+
+    <div :class="section">
       <p :class="label">外观</p>
       <div class="mt-1.5 flex rounded-lg bg-neutral-100 p-0.5 dark:bg-neutral-800">
         <button :class="seg(prefs.themeMode === 'light')" data-mode="light" @click="setMode('light')">亮色</button>
@@ -109,30 +133,6 @@ const seg = (active: boolean) =>
           {{ t.label }}
         </button>
       </div>
-    </div>
-
-    <div :class="section">
-      <p :class="label">字号 {{ prefs.fontSize }}px</p>
-      <input type="range" min="14" max="24" step="1" :value="prefs.fontSize" data-pref="fontSize" class="mt-1 w-full accent-[var(--accent)]" @input="setNumber('fontSize', $event)" />
-    </div>
-
-    <div :class="section">
-      <p :class="label">行距 {{ prefs.lineHeight.toFixed(1) }}</p>
-      <input type="range" min="1.4" max="2.2" step="0.1" :value="prefs.lineHeight" data-pref="lineHeight" class="mt-1 w-full accent-[var(--accent)]" @input="setNumber('lineHeight', $event)" />
-    </div>
-
-    <div :class="section">
-      <p :class="label">正文宽度 {{ prefs.contentWidth }}px</p>
-      <input type="range" min="560" max="900" step="20" :value="prefs.contentWidth" data-pref="contentWidth" class="mt-1 w-full accent-[var(--accent)]" @input="setNumber('contentWidth', $event)" />
-    </div>
-
-    <div :class="section">
-      <p :class="label">字体</p>
-      <select :value="prefs.fontFamily" class="mt-1 w-full rounded-lg border border-neutral-300 bg-transparent px-2 py-1 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100" @change="setFont">
-        <option value="system">系统无衬线</option>
-        <option value="serif">中文衬线</option>
-      </select>
-      <p class="mt-1 truncate text-[10px] text-neutral-400" :style="{ fontFamily: FONT_STACKS[prefs.fontFamily] }">示例:阅读是随身携带的避难所</p>
     </div>
 
     <div :class="section">

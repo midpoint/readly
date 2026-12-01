@@ -71,6 +71,30 @@ describe("ThemePanel", () => {
     expect(document.documentElement.style.getPropertyValue("--reader-font-size")).toBe("21px");
   });
 
+  it("排版四项(字体/字号/行距/页面宽度)置于面板最前且可调", async () => {
+    await mountPanel();
+    const labels = [...host!.querySelectorAll<HTMLElement>("p[class]")].map((p) => p.textContent ?? "");
+    const first = labels.findIndex((t) => t.startsWith("字体"));
+    expect(first).toBeGreaterThanOrEqual(0);
+    for (const k of ["字号", "行距", "页面宽度"]) {
+      expect(labels.findIndex((t) => t.startsWith(k))).toBeGreaterThan(first);
+    }
+    expect(labels.findIndex((t) => t === "外观")).toBeGreaterThan(labels.findIndex((t) => t.startsWith("页面宽度")));
+    // 字体下拉绑定 data-pref 且含两种字体栈
+    const font = host!.querySelector<HTMLSelectElement>('[data-pref="fontFamily"]')!;
+    expect(font.options).toHaveLength(2);
+    font.value = "serif";
+    font.dispatchEvent(new Event("change", { bubbles: true }));
+    await nextTick();
+    expect(useSettingsStore().prefs.fontFamily).toBe("serif");
+
+    const width = host!.querySelector<HTMLInputElement>('[data-pref="contentWidth"]')!;
+    width.value = "840";
+    width.dispatchEvent(new Event("input", { bubbles: true }));
+    await nextTick();
+    expect(document.documentElement.style.getPropertyValue("--reader-width")).toBe("840px");
+  });
+
   it("外观模式三态切换 dark 类;恢复默认还原", async () => {
     await mountPanel();
     const darkBtn = host!.querySelector<HTMLButtonElement>('[data-mode="dark"]')!;
