@@ -29,7 +29,7 @@ function relative(iso: string): string {
     data-article-row
     :data-layout="layout"
     class="flex w-full gap-3 border-b border-neutral-100 px-4 text-left transition-colors dark:border-neutral-800"
-    :class="[layout === 'list' ? 'items-center py-1.5' : 'py-3', active ? 'bg-[var(--accent)]/10' : 'hover:bg-neutral-100 dark:hover:bg-neutral-900']"
+    :class="[layout === 'list' ? 'items-center py-1' : 'py-2', active ? 'bg-[var(--accent)]/10' : 'hover:bg-neutral-100 dark:hover:bg-neutral-900']"
     @click="$emit('select', item.id)"
   >
     <!-- 列表模式:单行——标题 + 右侧状态标记;不再渲染源名与时间 -->
@@ -55,12 +55,12 @@ function relative(iso: string): string {
           <ArticleMarks :item="item" />
         </div>
         <h3
-          class="mt-1 text-sm font-medium line-clamp-2"
+          class="mt-0.5 text-sm font-medium leading-snug line-clamp-2"
           :class="item.isRead ? 'text-neutral-500' : 'text-neutral-900 dark:text-neutral-100'"
         >
           {{ item.title }}
         </h3>
-        <p v-if="item.excerpt" class="mt-1 line-clamp-1 text-xs text-neutral-500">{{ item.excerpt }}</p>
+        <p v-if="item.excerpt" class="mt-0.5 line-clamp-1 text-xs leading-snug text-neutral-500">{{ item.excerpt }}</p>
       </div>
       <img
         v-if="item.imageUrl"

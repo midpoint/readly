@@ -101,7 +101,7 @@ function setArticleParam(id: number | null): void {
 onMounted(async () => {
   // 文档级键盘监听:冷加载(未点击任意区域)即可用快捷键;输入框守卫在 onKey 内
   document.addEventListener("keydown", onKey);
-  // 视口门控:≥1600px 才渲染分隔线(窄屏渲染与既有断点行为不变)
+  // 视口门控:≥1024px(md 以上)渲染分隔线;窄屏仍自动堆叠
   window.addEventListener("resize", onWindowResize);
   await feedsStore.load();
   // 后台接线:镜像同步与聚类偏好就绪(失败静默,不阻塞首屏)
@@ -199,10 +199,11 @@ async function selectArticle(id: number) {
   }
 }
 
-// —— 分隔线拖拽调宽(仅 ≥1600px 启用;写入经 settings.updatePrefs → sanitizePrefs 钳制)——
-const wideEnough = ref(typeof window !== "undefined" ? window.innerWidth >= 1600 : false);
+// —— 分隔线拖拽调宽(≥1024px 启用;写入经 settings.updatePrefs → sanitizePrefs 钳制)——
+const WIDE_MIN = 1024;
+const wideEnough = ref(typeof window !== "undefined" ? window.innerWidth >= WIDE_MIN : false);
 function onWindowResize(): void {
-  wideEnough.value = window.innerWidth >= 1600;
+  wideEnough.value = window.innerWidth >= WIDE_MIN;
 }
 
 // 宽度经 CSS 变量下发;窄屏不渲染该样式,宽度退回既有 Tailwind 类

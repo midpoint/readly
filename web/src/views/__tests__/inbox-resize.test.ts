@@ -135,8 +135,8 @@ describe("分隔线:门控与元素契约", () => {
     expect([LIST_MIN, LIST_MAX]).toEqual([300, 600]);
   });
 
-  it("≥1600px 两条把手存在且带 ARIA 契约;缩到 1000px 两条消失;回 1600 回归", async () => {
-    const { container } = await mountInbox("/?a=1", 1600);
+  it("≥1024px 两条把手存在且带 ARIA 契约;缩到 800px 两条消失;回 1280 回归", async () => {
+    const { container } = await mountInbox("/?a=1", 1024);
 
     const sidebar = handleOf(container, "sidebar");
     const list = handleOf(container, "list");
@@ -148,14 +148,20 @@ describe("分隔线:门控与元素契约", () => {
     expect(list!.getAttribute("role")).toBe("separator");
     expect(list!.getAttribute("aria-orientation")).toBe("vertical");
 
-    setViewport(1000);
+    setViewport(800);
     await flush();
     expect(handleOf(container, "sidebar")).toBeNull();
     expect(handleOf(container, "list")).toBeNull();
     expect(rootOf(container).style.getPropertyValue("--side-w")).toBe("");
 
-    setViewport(1600);
+    setViewport(1280);
     await flush();
+    expect(handleOf(container, "sidebar")).not.toBeNull();
+    expect(handleOf(container, "list")).not.toBeNull();
+  });
+
+  it("门槛为 1024px:1366 宽(常见笔记本)同样渲染把手", async () => {
+    const { container } = await mountInbox("/?a=1", 1366);
     expect(handleOf(container, "sidebar")).not.toBeNull();
     expect(handleOf(container, "list")).not.toBeNull();
   });

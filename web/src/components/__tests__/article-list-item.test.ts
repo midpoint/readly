@@ -111,7 +111,7 @@ describe("ArticleListItem 双布局", () => {
     const title = root.querySelector("h3");
     expect(title!.classList.contains("line-clamp-2")).toBe(true);
     // 卡片间距
-    expect(root.classList.contains("py-3")).toBe(true);
+    expect(root.classList.contains("py-2")).toBe(true);
     // 标记等价:未读点 / ★ / 🕘 / 命中色点
     expect(hasUnreadDot(root)).toBe(true);
     expect(root.textContent).toContain("★");
@@ -138,8 +138,8 @@ describe("ArticleListItem 双布局", () => {
     expect(title!.classList.contains("line-clamp-1")).toBe(true);
     expect(title!.classList.contains("line-clamp-2")).toBe(false);
     // 紧凑间距
-    expect(root.classList.contains("py-1.5")).toBe(true);
-    expect(root.classList.contains("py-3")).toBe(false);
+    expect(root.classList.contains("py-1")).toBe(true);
+    expect(root.classList.contains("py-2")).toBe(false);
     // 标记等价:未读点 / ★ / 🕘 / 命中色点仍存在
     expect(hasUnreadDot(root)).toBe(true);
     expect(root.textContent).toContain("★");
