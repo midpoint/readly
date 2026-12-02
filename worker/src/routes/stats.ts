@@ -1,33 +1,46 @@
 import { Hono } from "hono";
 import type { Stats } from "@readly/shared";
 import type { Env } from "../env";
+import { cached } from "../lib/cache";
+import { listFeeds, perFeedUnreadCounts } from "../lib/unread";
 import { ok } from "../respond";
 
 const stats = new Hono<{ Bindings: Env }>();
 
-stats.get("/stats", async (c) => {
-  const db = c.env.DB;
-  const [unread, starred, later, perFeed, perCategory] = await Promise.all([
-    db.prepare("SELECT COUNT(*) c FROM articles a LEFT JOIN article_states s ON s.article_id = a.id WHERE COALESCE(s.is_read, 0) = 0").first<{ c: number }>(),
+// 单用户部署(AUTH_TOKEN 单账号),120s 缓存按路径分 key,不按用户分。
+const TTL_MS = 120_000;
+
+async function compute(db: D1Database): Promise<Stats> {
+  const [perFeed, starred, later, feeds] = await Promise.all([
+    perFeedUnreadCounts(db),
     db.prepare("SELECT COUNT(*) c FROM article_states WHERE is_starred = 1").first<{ c: number }>(),
     db.prepare("SELECT COUNT(*) c FROM article_states WHERE is_later = 1").first<{ c: number }>(),
-    db.prepare(
-      "SELECT a.feed_id, COUNT(*) c FROM articles a LEFT JOIN article_states s ON s.article_id = a.id WHERE COALESCE(s.is_read, 0) = 0 GROUP BY a.feed_id"
-    ).all<{ feed_id: number; c: number }>(),
-    db.prepare(
-      `SELECT f.category_id, COUNT(*) c FROM articles a JOIN feeds f ON f.id = a.feed_id
-       LEFT JOIN article_states s ON s.article_id = a.id
-       WHERE COALESCE(s.is_read, 0) = 0 AND f.category_id IS NOT NULL GROUP BY f.category_id`
-    ).all<{ category_id: number; c: number }>(),
+    listFeeds(db),
   ]);
 
-  const result: Stats = {
-    unreadTotal: unread?.c ?? 0,
+  // 总量与分类计数由「每源未读」派生,不再对 articles 各扫一遍
+  const categoryOf = new Map(feeds.results.map((f) => [f.id, f.category_id]));
+  const perFeedMap: Record<number, number> = {};
+  const perCategory: Record<number, number> = {};
+  let unreadTotal = 0;
+  for (const row of perFeed.results) {
+    perFeedMap[row.feed_id] = row.c; // GROUP BY 只产生未读 > 0 的源,与旧行为一致
+    unreadTotal += row.c;
+    const cat = categoryOf.get(row.feed_id);
+    if (cat !== null && cat !== undefined) perCategory[cat] = (perCategory[cat] ?? 0) + row.c;
+  }
+
+  return {
+    unreadTotal,
     starredTotal: starred?.c ?? 0,
     laterTotal: later?.c ?? 0,
-    perFeed: Object.fromEntries(perFeed.results.map((r) => [r.feed_id, r.c])),
-    perCategory: Object.fromEntries(perCategory.results.map((r) => [r.category_id, r.c])),
+    perFeed: perFeedMap,
+    perCategory,
   };
+}
+
+stats.get("/stats", async (c) => {
+  const result = await cached<Stats>("stats", TTL_MS, () => compute(c.env.DB));
   return ok(c, result);
 });
 

@@ -235,11 +235,11 @@ async function loadItems(db: D1Database, params: Map<string, string>): Promise<{
 }
 
 async function unreadItemIds(db: D1Database): Promise<string> {
+  // 语义即枚举全部未读 id,扫 articles 不可避免;用 NOT EXISTS 走主键探测,避免 LEFT JOIN 回表
   const rows = await db
     .prepare(
       `SELECT a.id FROM articles a
-       LEFT JOIN article_states s ON s.article_id = a.id
-       WHERE COALESCE(s.is_read, 0) = 0
+       WHERE NOT EXISTS (SELECT 1 FROM article_states s WHERE s.article_id = a.id AND s.is_read = 1)
        ORDER BY a.id ASC`
     )
     .all<{ id: number }>();
@@ -247,12 +247,10 @@ async function unreadItemIds(db: D1Database): Promise<string> {
 }
 
 async function savedItemIds(db: D1Database): Promise<string> {
+  // 走 idx_states_starred 部分索引,不再扫 articles
   const rows = await db
     .prepare(
-      `SELECT a.id FROM articles a
-       LEFT JOIN article_states s ON s.article_id = a.id
-       WHERE COALESCE(s.is_starred, 0) = 1
-       ORDER BY a.id ASC`
+      `SELECT article_id AS id FROM article_states WHERE is_starred = 1 ORDER BY article_id ASC`
     )
     .all<{ id: number }>();
   return rows.results.map((row) => row.id).join(",");

@@ -1,7 +1,9 @@
 import { Hono, type Context } from "hono";
 import type { Env } from "../env";
 import { timingSafeEqualStr } from "../auth";
+import { cached } from "../lib/cache";
 import type { GReaderItemRow } from "../lib/greader";
+import { listFeeds, perFeedUnreadCounts } from "../lib/unread";
 import {
   KEPT_UNREAD,
   LABEL_PREFIX,
@@ -172,51 +174,86 @@ greader.get("/reader/api/0/tag/list", async (c) => {
   );
 });
 
-greader.get("/reader/api/0/unread-count", async (c) => {
-  const includeEmpty = c.req.query("all") === "1";
-  const feeds = await c.env.DB.prepare(
-    `SELECT f.id,
-       (SELECT COUNT(*) FROM articles a LEFT JOIN article_states s ON s.article_id = a.id
-        WHERE a.feed_id = f.id AND COALESCE(s.is_read, 0) = 0) AS count,
-       (SELECT MAX(a.published_at) FROM articles a WHERE a.feed_id = f.id) AS newest
-     FROM feeds f ORDER BY f.sort_order, f.id`
-  ).all<{ id: number; count: number; newest: string | null }>();
-  const labels = await c.env.DB.prepare(
-    `SELECT c.id, c.name,
-       (SELECT COUNT(*) FROM articles a JOIN feeds f ON f.id = a.feed_id
-          LEFT JOIN article_states s ON s.article_id = a.id
-        WHERE f.category_id = c.id AND COALESCE(s.is_read, 0) = 0) AS count,
-       (SELECT MAX(a.published_at) FROM articles a JOIN feeds f ON f.id = a.feed_id WHERE f.category_id = c.id) AS newest
-     FROM categories c ORDER BY c.sort_order, c.id`
-  ).all<{ id: number; name: string; count: number; newest: string | null }>();
-  const totals = await c.env.DB.prepare(
-    `SELECT
-       (SELECT COUNT(*) FROM articles a LEFT JOIN article_states s ON s.article_id = a.id
-        WHERE COALESCE(s.is_read, 0) = 0) AS unread,
-       (SELECT MAX(published_at) FROM articles) AS newest`
-  ).first<{ unread: number; newest: string | null }>();
+interface UnreadCountRow {
+  id: string;
+  count: number;
+  newestItemTimestampUsec: string;
+}
 
-  const unreadcounts: { id: string; count: number; newestItemTimestampUsec: string }[] = [];
-  for (const feed of feeds.results) {
-    if (includeEmpty || feed.count > 0) {
-      unreadcounts.push({ id: `feed/${feed.id}`, count: feed.count, newestItemTimestampUsec: usec(feed.newest) });
+// 未读只算一次:每源未读走一次覆盖索引遍历(见 lib/unread.ts),
+// 总量 = 各源之和,分类 = 各源之和/最大值,均不在 articles 上重复扫描。
+// 每源最新时间用索引定位(MAX 走 idx_articles_feed,每源约 1 行),
+// 而 GROUP BY MAX 会扫完整张索引(实测 20k 行),故按源批量查询。
+// 响应结构与旧实现逐字段一致。
+async function computeUnreadCount(db: D1Database, includeEmpty: boolean): Promise<{ max: number; unreadcounts: UnreadCountRow[] }> {
+  const [perFeed, feeds, categories, newestGlobal] = await Promise.all([
+    perFeedUnreadCounts(db),
+    listFeeds(db),
+    db.prepare("SELECT id, name FROM categories ORDER BY sort_order, id").all<{ id: number; name: string }>(),
+    db.prepare("SELECT MAX(published_at) newest FROM articles").first<{ newest: string | null }>(),
+  ]);
+
+  // 每源最新时间:逐源 MAX 走索引,批量为一次往返
+  const newestResults = await db.batch<{ newest: string | null }>(
+    feeds.results.map((f) =>
+      db.prepare("SELECT MAX(published_at) newest FROM articles WHERE feed_id = ?").bind(f.id)
+    )
+  );
+  const newestByFeed = new Map<number, string | null>(
+    feeds.results.map((f, i) => [f.id, newestResults[i]?.results[0]?.newest ?? null])
+  );
+
+  const unreadByFeed = new Map<number, number>(perFeed.results.map((r) => [r.feed_id, r.c]));
+  let unreadTotal = 0;
+  for (const row of perFeed.results) unreadTotal += row.c;
+
+  // 分类未读 = 其下各源未读之和;分类最新 = 其下「全部源」(含零未读)最新时间的最大值
+  const categoryUnread = new Map<number, number>();
+  const categoryNewest = new Map<number, string | null>();
+  for (const f of feeds.results) {
+    if (f.category_id === null) continue;
+    categoryUnread.set(f.category_id, (categoryUnread.get(f.category_id) ?? 0) + (unreadByFeed.get(f.id) ?? 0));
+    const newest = newestByFeed.get(f.id) ?? null;
+    const prev = categoryNewest.get(f.category_id) ?? null;
+    if (newest && (!prev || newest > prev)) categoryNewest.set(f.category_id, newest);
+  }
+
+  const unreadcounts: UnreadCountRow[] = [];
+  for (const f of feeds.results) {
+    const count = unreadByFeed.get(f.id) ?? 0;
+    if (includeEmpty || count > 0) {
+      unreadcounts.push({
+        id: `feed/${f.id}`,
+        count,
+        newestItemTimestampUsec: usec(newestByFeed.get(f.id) ?? null),
+      });
     }
   }
-  for (const label of labels.results) {
-    if (includeEmpty || label.count > 0) {
+  for (const label of categories.results) {
+    const count = categoryUnread.get(label.id) ?? 0;
+    if (includeEmpty || count > 0) {
       unreadcounts.push({
         id: `${LABEL_PREFIX}${label.name}`,
-        count: label.count,
-        newestItemTimestampUsec: usec(label.newest),
+        count,
+        newestItemTimestampUsec: usec(categoryNewest.get(label.id) ?? null),
       });
     }
   }
   unreadcounts.push({
     id: READING_LIST,
-    count: totals?.unread ?? 0,
-    newestItemTimestampUsec: usec(totals?.newest ?? null),
+    count: unreadTotal,
+    // 全局最新时间直接取聚合值(与旧实现一致,不受孤儿文章影响)
+    newestItemTimestampUsec: usec(newestGlobal?.newest ?? null),
   });
-  return c.json({ max: totals?.unread ?? 0, unreadcounts }, 200, NO_STORE);
+  return { max: unreadTotal, unreadcounts };
+}
+
+greader.get("/reader/api/0/unread-count", async (c) => {
+  const includeEmpty = c.req.query("all") === "1";
+  // 单用户部署(greader_auth 单账号),缓存按「路径+all」分 key,不按用户分
+  const key = `greader:unread-count:${includeEmpty ? "all" : "default"}`;
+  const payload = await cached(key, 120_000, () => computeUnreadCount(c.env.DB, includeEmpty));
+  return c.json(payload, 200, NO_STORE);
 });
 
 interface StreamFilter {

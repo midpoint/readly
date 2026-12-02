@@ -18,6 +18,7 @@ import refreshRoutes from "./routes/refresh";
 import settingsRoutes from "./routes/settings";
 import stats from "./routes/stats";
 import { refreshDueFeeds } from "./lib/refresh";
+import { cleanupOldArticles } from "./lib/retention";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -46,11 +47,24 @@ app.onError((err, c) => {
 
 export default {
   fetch: app.fetch,
-  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(
       refreshDueFeeds(env.DB).then((r) => {
         console.log(`[readly] scheduled refresh: processed=${r.processed} remaining=${r.remaining} done=${r.done}`);
       })
     );
+    // 保留期清理每小时一次即可:每分钟跑会在「有大量受保护旧文章」时反复扫描。
+    // 失败不影响 refresh 的日志与结果:单独一条 waitUntil + catch。
+    if (new Date(controller.scheduledTime).getUTCMinutes() === 0) {
+      ctx.waitUntil(
+        cleanupOldArticles(env.DB)
+          .then((r) => {
+            console.log(`[readly] retention cleanup: deleted=${r.deleted}`);
+          })
+          .catch((err) => {
+            console.error("[readly] retention cleanup failed", err);
+          })
+      );
+    }
   },
 } satisfies ExportedHandler<Env>;
